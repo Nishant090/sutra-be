@@ -17,7 +17,7 @@ router.post("/register", register);
 router.post("/login", login);
 router.post("/verifyemail/:token", verifyEmail);
 router.post("/resend-verification", resendVerification);
-router.get("/getme",protect,authorize, getMe);
+router.get("/getme",protect, getMe);
 router.post("/refresh",  refresh);
 router.post("/logout", logout);
 
