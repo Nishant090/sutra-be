@@ -9,7 +9,7 @@ const app = express();
 
 const allowedOrigins = [
   "http://localhost:5173",
-  "https://sutra-clothing.vercel.app",
+  "https://sutra-fe.vercel.app",
 ];
 
 app.use(
