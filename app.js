@@ -7,11 +7,16 @@ import { errorHandler } from "./src/middleware/errorHandler.js";
 
 const app = express();
 
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://sutra-clothing.vercel.app",
+];
+
 app.use(
   cors({
-    origin: env.clientUrl || "http://localhost:5173",
+    origin: allowedOrigins,
     credentials: true,
-  }),
+  })
 );
 app.use(express.json());
 app.use(cookieParser());
