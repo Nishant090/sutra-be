@@ -1,5 +1,45 @@
+
 import mongoose from "mongoose";
 
+// Product Variant Schema
+const variantSchema = new mongoose.Schema(
+    {
+        sku: {
+            type: String,
+            required: [true, "SKU is required"],
+            trim: true,
+            uppercase: true,
+        },
+
+        attributes: {
+            type: Map,
+            of: String,
+            required: true,
+        },
+
+        price: {
+            type: Number,
+            required: [true, "Variant price is required"],
+            min: [0, "Price cannot be negative"],
+        },
+
+        quantity: {
+            type: Number,
+            required: [true, "Variant quantity is required"],
+            min: [0, "Quantity cannot be negative"],
+            validate: {
+                validator: Number.isInteger,
+                message: "Quantity must be an integer",
+            },
+        },
+    },
+    {
+        timestamps: false,
+    }
+);
+
+
+// Main Product Schema
 const productSchema = new mongoose.Schema(
     {
         name: {
@@ -29,22 +69,6 @@ const productSchema = new mongoose.Schema(
             default: "",
         },
 
-        price: {
-            type: Number,
-            required: [true, "Product price is required"],
-            min: [0, "Price cannot be negative"],
-        },
-
-        quantity: {
-            type: Number,
-            required: [true, "Product quantity is required"],
-            min: [0, "Quantity cannot be negative"],
-            validate: {
-                validator: Number.isInteger,
-                message: "Quantity must be an integer",
-            },
-        },
-
         images: [
             {
                 imageUrl: {
@@ -59,6 +83,11 @@ const productSchema = new mongoose.Schema(
             },
         ],
 
+        variants: {
+            type: [variantSchema],
+            default: [],
+        },
+
         status: {
             type: String,
             enum: ["active", "inactive"],
@@ -70,6 +99,7 @@ const productSchema = new mongoose.Schema(
         versionKey: false,
     }
 );
+
 
 const Product = mongoose.model("Product", productSchema);
 

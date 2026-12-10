@@ -57,13 +57,12 @@ export const errorHandler = (err, req, res, next) => {
   }
 
   // Handle known application errors
-  if (err.isOperational) {
-    return res.status(err.statusCode).json({
-      success: false,
-      message: err.message,
-    });
-  }
-
+ if (err.isOperational) {
+  return res.status(err.statusCode || 500).json({
+    success: false,
+    message: err.message,
+  });
+}
   // Handle unexpected server errors
   console.error(err);
 

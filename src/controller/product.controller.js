@@ -1,3 +1,4 @@
+
 import * as productServices from "../services/product.service.js";
 
 import {
@@ -12,6 +13,26 @@ import {
 } from "../services/upload.service.js";
 
 import { AppError } from "../utils/appError.js";
+
+
+// Helper: Parse JSON fields received through FormData
+const parseProductBody = (body) => {
+
+    const parsedBody = { ...body };
+
+    if (typeof parsedBody.variants === "string") {
+
+        try {
+            parsedBody.variants = JSON.parse(parsedBody.variants);
+        } catch {
+            throw new AppError("Invalid variants JSON format", 400);
+        }
+
+    }
+
+    return parsedBody;
+
+};
 
 
 // Helper: Delete uploaded images from Cloudinary
@@ -34,6 +55,7 @@ const cleanupImages = async (images) => {
 
 // Helper: Upload multiple images to Cloudinary concurrently
 const uploadProductImages = async (files) => {
+
     const results = await Promise.allSettled(
         files.map((file) => uploadImage(file.buffer, "sutra/products"))
     );
@@ -42,23 +64,30 @@ const uploadProductImages = async (files) => {
     let firstError = null;
 
     for (const result of results) {
+
         if (result.status === "fulfilled") {
+
             uploadedImages.push({
                 imageUrl: result.value.imageUrl,
                 imagePublicId: result.value.publicId,
             });
+
         } else if (!firstError) {
+
             firstError = result.reason;
+
         }
+
     }
 
-    // Clean up succeeded uploads if any upload failed
+    // Clean up successful uploads if any upload failed
     if (firstError) {
         await cleanupImages(uploadedImages);
         throw firstError;
     }
 
     return uploadedImages;
+
 };
 
 
@@ -69,8 +98,11 @@ export const createProduct = async (req, res, next) => {
 
     try {
 
+        // Parse FormData fields
+        const parsedBody = parseProductBody(req.body);
+
         // Validate product data
-        const result = createProductSchema.safeParse(req.body);
+        const result = createProductSchema.safeParse(parsedBody);
 
         if (!result.success) {
             return next(result.error);
@@ -110,7 +142,6 @@ export const getProducts = async (req, res, next) => {
 
     try {
 
-        // Read filters from the URL, e.g. ?status=active&limit=8
         const result = productQuerySchema.safeParse(req.query);
 
         if (!result.success) {
@@ -157,7 +188,38 @@ export const getProductById = async (req, res, next) => {
 };
 
 
-// 4. Update Product
+// 4. Get Admin Products
+export const getAdminProducts = async (req, res, next) => {
+
+    try {
+
+        const result = productQuerySchema.safeParse(req.query);
+
+        if (!result.success) {
+            return next(result.error);
+        }
+
+        const products = await productServices.getProducts(
+            result.data,
+            { includeInactive: true }
+        );
+
+        return res.status(200).json({
+            success: true,
+            count: products.length,
+            products,
+        });
+
+    } catch (error) {
+
+        next(error);
+
+    }
+
+};
+
+
+// 5. Update Product
 export const updateProduct = async (req, res, next) => {
 
     let uploadedImages = [];
@@ -170,12 +232,14 @@ export const updateProduct = async (req, res, next) => {
         const hasFiles = req.files && req.files.length > 0;
 
         if (!hasBody && !hasFiles) {
+
             return next(
                 new AppError(
                     "At least one field or image is required",
                     400
                 )
             );
+
         }
 
         // Validate text fields if provided
@@ -183,7 +247,10 @@ export const updateProduct = async (req, res, next) => {
 
         if (hasBody) {
 
-            const result = updateProductSchema.safeParse(req.body);
+            // Parse FormData fields
+            const parsedBody = parseProductBody(req.body);
+
+            const result = updateProductSchema.safeParse(parsedBody);
 
             if (!result.success) {
                 return next(result.error);
@@ -195,7 +262,8 @@ export const updateProduct = async (req, res, next) => {
 
         // Get existing product
         const existingProduct = await productServices.getProductById(
-            req.params.id
+            req.params.id,
+            { includeInactive: true }
         );
 
         // Upload new images if provided
@@ -241,20 +309,21 @@ export const updateProduct = async (req, res, next) => {
 };
 
 
-// 5. Delete Product
+// 6. Delete Product
 export const deleteProduct = async (req, res, next) => {
 
     try {
 
         // Get product before deleting it
         const product = await productServices.getProductById(
-            req.params.id
+            req.params.id,
+            { includeInactive: true }
         );
 
         // Delete product from MongoDB
         await productServices.deleteProduct(req.params.id);
 
-        // Delete all associated Cloudinary images
+        // Delete associated Cloudinary images
         await cleanupImages(product.images || []);
 
         return res.status(200).json({

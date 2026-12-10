@@ -39,3 +39,11 @@ export const resendVerificationSchema = z.object({
     .email("Please provide a valid email address")
     .transform((value) => value.toLowerCase()),
 });
+
+export const forgotpasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Please provide a valid email address")
+    .transform((value) => value.toLowerCase()),
+});

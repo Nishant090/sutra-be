@@ -12,6 +12,4 @@ export const env = {
   cloudinaryName:process.env.CLOUDINARY_CLOUD_NAME,
   cloudinaryApi:process.env.CLOUDINARY_API_KEY,
   cloudinarySecret:process.env.CLOUDINARY_API_SECRET,
-
-  
 };

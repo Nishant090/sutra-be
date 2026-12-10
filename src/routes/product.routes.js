@@ -6,6 +6,7 @@ import {
     createProduct,
     getProducts,
     getProductById,
+    getAdminProducts,
     updateProduct,
     deleteProduct,
 } from "../controller/product.controller.js";
@@ -16,17 +17,17 @@ import { authorize } from "../middleware/role.middleware.js";
 const router = Router();
 
 
-// Public routes
 
 // Get all products
 router.get("/", getProducts);
 
-// Get one product
-router.get("/:id", getProductById);
-
-
 // Admin-only routes
-
+router.get(
+    "/admin",
+    protect,
+    authorize("admin"),
+    getAdminProducts
+);
 // Create product
 router.post(
     "/",
@@ -35,7 +36,6 @@ router.post(
     upload.array("images", 10),
     createProduct
 );
-
 // Update product
 router.patch(
     "/:id",
@@ -44,7 +44,6 @@ router.patch(
     upload.array("images", 10),
     updateProduct
 );
-
 // Delete product
 router.delete(
     "/:id",
@@ -53,4 +52,6 @@ router.delete(
     deleteProduct
 );
 
+// Get one product
+router.get("/:id", getProductById);
 export default router;

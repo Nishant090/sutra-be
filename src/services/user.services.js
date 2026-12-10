@@ -207,3 +207,27 @@ export const logout = async (refreshToken) => {
     }
   );
 };
+
+// export const forgotpassword = async ({ email }) => {
+
+//   const user = await User.findOne({ email });
+
+//   if (!user) {
+//     throw new AppError("User not found", 409);
+//   }
+
+//   const verificationToken = generateVerificationToken();
+//   const verificationTokenExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+ 
+//   try {
+//     await sendVerificationMail(user);
+//   } catch (error) {
+//     console.error("Could not send verification email:", error.message);
+//   }
+
+//   // Only send back what the frontend needs.
+//   // (Never return the whole user: it contains the password hash and token.)
+//   return {
+//     message:"Email sent sucessfully"
+//   };
+// };
