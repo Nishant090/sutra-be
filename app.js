@@ -18,7 +18,14 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
+// Keep the raw body too: PayBridgeNP webhook signatures are checked against it
+app.use(
+  express.json({
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(cookieParser());
 
 // All API routes (see src/routes/index.js)

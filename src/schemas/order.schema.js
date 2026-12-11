@@ -29,12 +29,39 @@ const shippingAddressSchema = z.object({
 export const createOrderSchema = z.object({
   shippingAddress: shippingAddressSchema,
 
-  paymentMethod: z.enum(["khalti", "cod"], {
-    message: "Payment method must be khalti or cod",
+  paymentMethod: z.enum(["khalti", "paybridge", "cod"], {
+    message: "Payment method must be khalti, paybridge or cod",
   }),
 });
 
 // Khalti sends the customer back with a "pidx". We verify it.
 export const verifyKhaltiSchema = z.object({
   pidx: z.string().trim().min(1, "Payment ID is required").max(100),
+});
+
+// PayBridgeNP sends the customer back with a "session_id". We verify it.
+export const verifyPaybridgeSchema = z.object({
+  sessionId: z.string().trim().min(1, "Session ID is required").max(100),
+});
+
+// ---------- Admin ----------
+
+// Filters for the admin orders list (all come from the URL, so they are text)
+export const adminOrderListSchema = z.object({
+  status: z
+    .enum(["pending", "processing", "shipped", "delivered", "cancelled"])
+    .optional(),
+
+  // "true" = only cancelled Khalti orders that were paid and need a refund
+  needsRefund: z.enum(["true"]).optional(),
+
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+// The next status an admin wants to move an order to
+export const updateOrderStatusSchema = z.object({
+  status: z.enum(["processing", "shipped", "delivered", "cancelled"], {
+    message: "Invalid order status",
+  }),
 });

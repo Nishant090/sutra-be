@@ -82,7 +82,7 @@ const paymentSchema = new mongoose.Schema(
   {
     method: {
       type: String,
-      enum: ["khalti", "cod"],
+      enum: ["khalti", "paybridge", "cod"],
       required: true,
     },
 
@@ -90,14 +90,27 @@ const paymentSchema = new mongoose.Schema(
     // initiated -> Khalti payment started, waiting for the customer to pay
     // paid      -> money received (Khalti verified, or COD collected)
     // failed    -> Khalti payment failed / cancelled / expired
+    // refunded  -> money was paid, then given back to the customer
     status: {
       type: String,
-      enum: ["pending", "initiated", "paid", "failed"],
+      enum: ["pending", "initiated", "paid", "failed", "refunded"],
       default: "pending",
     },
 
     // Khalti only
     pidx: {
+      type: String,
+      default: null,
+    },
+
+    // PayBridgeNP only: the checkout session we created for this order
+    sessionId: {
+      type: String,
+      default: null,
+    },
+
+    // PayBridgeNP only: which wallet the customer used (esewa, khalti, fonepay)
+    provider: {
       type: String,
       default: null,
     },
@@ -108,6 +121,11 @@ const paymentSchema = new mongoose.Schema(
     },
 
     paidAt: {
+      type: Date,
+      default: null,
+    },
+
+    refundedAt: {
       type: Date,
       default: null,
     },
@@ -205,6 +223,9 @@ orderSchema.index({ userId: 1, createdAt: -1 });
 
 // Khalti return/verify step looks the order up by pidx
 orderSchema.index({ "payment.pidx": 1 });
+
+// PayBridgeNP return/webhook step looks the order up by session
+orderSchema.index({ "payment.sessionId": 1 });
 
 const Order = mongoose.model("Order", orderSchema);
 

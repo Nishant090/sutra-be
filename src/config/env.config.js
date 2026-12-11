@@ -12,6 +12,10 @@ export const env = {
   cloudinaryName:process.env.CLOUDINARY_CLOUD_NAME,
   cloudinaryApi:process.env.CLOUDINARY_API_KEY,
   cloudinarySecret:process.env.CLOUDINARY_API_SECRET,
+  paybridgeApiKey: process.env.PAYBRIDGENP_API_KEY,
+  paybridgeBaseUrl:
+    process.env.PAYBRIDGENP_BASE_URL || "https://api.paybridgenp.com/v1",
+  paybridgeWebhookSecret: process.env.PAYBRIDGENP_WEBHOOK_SECRET,
   khaltiSecretKey: process.env.KHALTI_SECRET_KEY,
   khaltiBaseUrl:
     process.env.KHALTI_BASE_URL || "https://dev.khalti.com/api/v2",

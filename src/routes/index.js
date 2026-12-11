@@ -5,6 +5,8 @@ import categoryRoutes from "./category.routes.js";
 import productRoutes from "./product.routes.js";
 import cartRoutes from "./cart.routes.js";
 import orderRoutes from "./order.routes.js";
+import adminOrderRoutes from "./adminOrder.routes.js";
+import webhookRoutes from "./webhook.routes.js";
 
 const router = Router();
 
@@ -15,5 +17,7 @@ router.use("/categories", categoryRoutes);
 router.use("/products", productRoutes);
 router.use("/cart", cartRoutes);
 router.use("/orders", orderRoutes);
+router.use("/admin/orders", adminOrderRoutes);
+router.use("/webhooks", webhookRoutes);
 
 export default router;
