@@ -1,0 +1,194 @@
+import Cart from "../models/cart.model.js";
+import Order from "../models/order.model.js";
+import Product from "../models/product.model.js";
+import { AppError } from "../utils/appError.js";
+
+// Flat delivery charge in NPR. Change this one number to change the fee.
+const SHIPPING_FEE = 100;
+
+
+// Reduce stock for every item in the order.
+// Each reduction is ONE atomic database update that only succeeds if
+// enough stock is still there, so two customers can't buy the last item.
+// If any item fails, the ones already reduced are given back.
+export const deductStock = async (items) => {
+
+    const deducted = [];
+
+    for (const item of items) {
+
+        const result = await Product.updateOne(
+            {
+                _id: item.productId,
+                variants: {
+                    $elemMatch: {
+                        sku: item.variantSku,
+                        quantity: { $gte: item.quantity },
+                    },
+                },
+            },
+            {
+                $inc: { "variants.$.quantity": -item.quantity },
+            }
+        );
+
+        if (result.modifiedCount === 0) {
+            await restoreStock(deducted);
+            throw new AppError(
+                `Not enough stock for ${item.name}`,
+                400
+            );
+        }
+
+        deducted.push(item);
+    }
+};
+
+
+// Give stock back (used on failure now, and when cancelling orders later)
+export const restoreStock = async (items) => {
+
+    for (const item of items) {
+        await Product.updateOne(
+            {
+                _id: item.productId,
+                "variants.sku": item.variantSku,
+            },
+            {
+                $inc: { "variants.$.quantity": item.quantity },
+            }
+        );
+    }
+};
+
+
+// 1. Create Order from the customer's cart
+export const createOrder = async (userId, data) => {
+
+    const { shippingAddress, paymentMethod } = data;
+
+    // Get the cart
+    const cart = await Cart.findOne({ userId });
+
+    if (!cart || cart.items.length === 0) {
+        throw new AppError("Your cart is empty", 400);
+    }
+
+    // Load all products in the cart with ONE query
+    const productIds = cart.items.map((item) => item.productId);
+
+    const products = await Product.find({ _id: { $in: productIds } });
+
+    // Build the order items. Names and prices come from the DATABASE,
+    // never from the frontend, so customers can't change prices.
+    const orderItems = cart.items.map((cartItem) => {
+
+        const product = products.find((p) =>
+            p._id.equals(cartItem.productId)
+        );
+
+        if (!product || product.status !== "active") {
+            throw new AppError(
+                "A product in your cart is no longer available. Please review your cart.",
+                400
+            );
+        }
+
+        const variant = product.variants.find(
+            (v) => v.sku === cartItem.variantSku
+        );
+
+        if (!variant) {
+            throw new AppError(
+                `${product.name} is no longer available in the selected option`,
+                400
+            );
+        }
+
+        if (variant.quantity < cartItem.quantity) {
+            throw new AppError(
+                `Only ${variant.quantity} of ${product.name} available`,
+                400
+            );
+        }
+
+        return {
+            productId: product._id,
+            name: product.name,
+            imageUrl: product.images[0]?.imageUrl || "",
+            variantSku: variant.sku,
+            attributes: variant.attributes,
+            price: variant.price,
+            quantity: cartItem.quantity,
+            lineTotal: variant.price * cartItem.quantity,
+        };
+    });
+
+    // Totals
+    const subtotal = orderItems.reduce(
+        (sum, item) => sum + item.lineTotal,
+        0
+    );
+
+    const totalAmount = subtotal + SHIPPING_FEE;
+
+    // COD: reduce stock now. Khalti: stock is reduced after payment is verified.
+    const isCod = paymentMethod === "cod";
+
+    if (isCod) {
+        await deductStock(orderItems);
+    }
+
+    // Save the order. If saving fails, give the stock back.
+    let order;
+
+    try {
+        order = await Order.create({
+            userId,
+            items: orderItems,
+            shippingAddress,
+            subtotal,
+            shippingFee: SHIPPING_FEE,
+            totalAmount,
+            stockDeducted: isCod,
+            payment: {
+                method: paymentMethod,
+                status: "pending",
+            },
+        });
+    } catch (error) {
+        if (isCod) {
+            await restoreStock(orderItems);
+        }
+        throw error;
+    }
+
+    // COD is final, so empty the cart.
+    // Khalti keeps the cart until payment succeeds, so the customer can retry.
+    if (isCod) {
+        cart.items = [];
+        await cart.save();
+    }
+
+    return order;
+};
+
+
+// 2. Get all orders of the logged-in customer (newest first)
+export const getMyOrders = async (userId) => {
+
+    return await Order.find({ userId }).sort({ createdAt: -1 });
+};
+
+
+// 3. Get one order (only if it belongs to this customer)
+export const getMyOrderById = async (userId, orderId) => {
+
+    const order = await Order.findOne({ _id: orderId, userId });
+
+    if (!order) {
+        throw new AppError("Order not found", 404);
+    }
+
+    return order;
+};
