@@ -2,7 +2,10 @@ import mongoose from "mongoose";
 
 import * as orderServices from "../services/order.service.js";
 
-import { createOrderSchema } from "../schemas/order.schema.js";
+import {
+    createOrderSchema,
+    verifyKhaltiSchema,
+} from "../schemas/order.schema.js";
 
 import { AppError } from "../utils/appError.js";
 
@@ -76,6 +79,67 @@ export const getMyOrderById = async (req, res, next) => {
         return res.status(200).json({
             success: true,
             message: "Order retrieved successfully",
+            order,
+        });
+
+    } catch (error) {
+        next(error);
+    }
+
+};
+
+
+// 4. Start Khalti Payment
+export const startKhaltiPayment = async (req, res, next) => {
+
+    try {
+
+        const { orderId } = req.params;
+
+        if (!mongoose.isValidObjectId(orderId)) {
+            return next(new AppError("Invalid order ID", 400));
+        }
+
+        const { order, paymentUrl } = await orderServices.startKhaltiPayment(
+            req.user,
+            orderId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: paymentUrl
+                ? "Khalti payment started"
+                : "Payment already received",
+            order,
+            paymentUrl,
+        });
+
+    } catch (error) {
+        next(error);
+    }
+
+};
+
+
+// 5. Verify Khalti Payment
+export const verifyKhaltiPayment = async (req, res, next) => {
+
+    try {
+
+        const result = verifyKhaltiSchema.safeParse(req.body);
+
+        if (!result.success) {
+            return next(result.error);
+        }
+
+        const order = await orderServices.verifyKhaltiPayment(
+            req.user._id,
+            result.data.pidx
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Payment checked successfully",
             order,
         });
 

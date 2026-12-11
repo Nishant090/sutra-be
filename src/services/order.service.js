@@ -2,6 +2,10 @@ import Cart from "../models/cart.model.js";
 import Order from "../models/order.model.js";
 import Product from "../models/product.model.js";
 import { AppError } from "../utils/appError.js";
+import {
+    initiateKhaltiPayment,
+    lookupKhaltiPayment,
+} from "./khalti.service.js";
 
 // Flat delivery charge in NPR. Change this one number to change the fee.
 const SHIPPING_FEE = 100;
@@ -191,4 +195,159 @@ export const getMyOrderById = async (userId, orderId) => {
     }
 
     return order;
+};
+
+
+// Payment confirmed by Khalti: mark the order paid and take the stock.
+const completePaidOrder = async (order, transactionId) => {
+
+    // Step 1: "claim" the order. This update only works ONCE, so if the
+    // customer refreshes the page (or two requests arrive together),
+    // stock is still reduced only one time.
+    const claimed = await Order.findOneAndUpdate(
+        {
+            _id: order._id,
+            status: "pending",
+            "payment.status": { $ne: "paid" },
+        },
+        {
+            $set: {
+                "payment.status": "paid",
+                "payment.transactionId": transactionId,
+                "payment.paidAt": new Date(),
+            },
+        },
+        { returnDocument: "after" }
+    );
+
+    // Someone else already handled it. Just return the current order.
+    if (!claimed) {
+        return await Order.findById(order._id);
+    }
+
+    // Step 2: reduce stock
+    try {
+        await deductStock(claimed.items);
+    } catch (error) {
+        if (!(error instanceof AppError)) {
+            throw error;
+        }
+
+        // Sold out while the customer was paying. The money is received
+        // but we cannot deliver, so the order is cancelled.
+        // Cancelled + payment "paid" = this customer needs a REFUND.
+        claimed.status = "cancelled";
+        claimed.cancelledAt = new Date();
+        await claimed.save();
+
+        return claimed;
+    }
+
+    claimed.stockDeducted = true;
+    await claimed.save();
+
+    // Step 3: payment is done, so empty the cart
+    await Cart.updateOne(
+        { userId: claimed.userId },
+        { $set: { items: [] } }
+    );
+
+    return claimed;
+};
+
+
+// Ask Khalti about this order's payment and update the order to match.
+const syncKhaltiPayment = async (order) => {
+
+    // Already confirmed earlier
+    if (order.payment.status === "paid") {
+        return order;
+    }
+
+    const lookup = await lookupKhaltiPayment(order.payment.pidx);
+
+    // Only "Completed" means money was received
+    if (lookup.status === "Completed") {
+
+        // The paid amount must match the order total (in paisa)
+        if (Number(lookup.total_amount) !== Math.round(order.totalAmount * 100)) {
+            console.error("Khalti amount mismatch", {
+                orderId: order._id,
+                paid: lookup.total_amount,
+                expected: order.totalAmount * 100,
+            });
+
+            throw new AppError(
+                "Payment amount does not match this order. Please contact support.",
+                400
+            );
+        }
+
+        return await completePaidOrder(order, lookup.transaction_id);
+    }
+
+    // Customer cancelled or the link expired: payment failed.
+    // The order stays open so they can try paying again.
+    if (lookup.status === "User canceled" || lookup.status === "Expired") {
+        await Order.updateOne(
+            { _id: order._id, "payment.status": { $ne: "paid" } },
+            { $set: { "payment.status": "failed" } }
+        );
+
+        return await Order.findById(order._id);
+    }
+
+    // "Pending", "Initiated" or anything else: do nothing yet.
+    return order;
+};
+
+
+// 4. Start (or restart) Khalti payment for one of my orders
+export const startKhaltiPayment = async (user, orderId) => {
+
+    const order = await Order.findOne({ _id: orderId, userId: user._id });
+
+    if (!order) {
+        throw new AppError("Order not found", 404);
+    }
+
+    if (order.payment.method !== "khalti") {
+        throw new AppError("This order is not a Khalti order", 400);
+    }
+
+    if (order.status !== "pending" || order.payment.status === "paid") {
+        throw new AppError("This order cannot be paid", 400);
+    }
+
+    // If an earlier payment link exists, check it first. The customer may
+    // have paid and closed the tab. Starting a new payment would hide that.
+    if (order.payment.pidx) {
+        const updated = await syncKhaltiPayment(order);
+
+        if (updated.payment.status === "paid") {
+            return { order: updated, paymentUrl: null };
+        }
+    }
+
+    const { pidx, paymentUrl } = await initiateKhaltiPayment({ order, user });
+
+    order.payment.pidx = pidx;
+    order.payment.status = "initiated";
+    await order.save();
+
+    return { order, paymentUrl };
+};
+
+
+// 5. Verify a Khalti payment after the customer returns to our site
+export const verifyKhaltiPayment = async (userId, pidx) => {
+
+    // Only the customer who owns the order can verify it
+    const order = await Order.findOne({ "payment.pidx": pidx, userId });
+
+    if (!order) {
+        throw new AppError("Order not found for this payment", 404);
+    }
+
+    return await syncKhaltiPayment(order);
 };

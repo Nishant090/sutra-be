@@ -33,3 +33,8 @@ export const createOrderSchema = z.object({
     message: "Payment method must be khalti or cod",
   }),
 });
+
+// Khalti sends the customer back with a "pidx". We verify it.
+export const verifyKhaltiSchema = z.object({
+  pidx: z.string().trim().min(1, "Payment ID is required").max(100),
+});
