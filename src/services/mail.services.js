@@ -1,6 +1,7 @@
 import { transport } from "../config/mail.config.js";
 import {env}  from "../config/env.config.js";
 import { verificationEmail } from "../templates/verificationEmail.js";
+import { forgotPasswordEmail } from "../templates/forgotpasswordEmail.js";
 
 // The frontend address. Change this when you deploy the site.
 const CLIENT_URL = env.clientUrl || "http://localhost:5173";
@@ -18,4 +19,19 @@ export const sendVerificationMail = async (user) => {
   });
 
   console.log("Verification email sent to %s (id: %s)", user.email, info.messageId);
+};
+
+// "token" is the real token. Only its hash is saved in the database.
+export const sendPasswordResetMail = async (user, token) => {
+  // The link opens a page in the FRONTEND (see frontend/src/pages/auth/ResetPassword.tsx)
+  const resetUrl = `${CLIENT_URL}/reset-password/${token}`;
+
+  const info = await transport.sendMail({
+    from: '"Sutra" <no-reply@sutra.com>',
+    to: user.email,
+    subject: "Reset your password",
+    html: await forgotPasswordEmail(user.name, resetUrl),
+  });
+
+  console.log("Password reset email sent to %s (id: %s)", user.email, info.messageId);
 };

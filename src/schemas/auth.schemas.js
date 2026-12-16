@@ -1,4 +1,3 @@
-
 import { z } from "zod";
 
 export const registerSchema = z.object({
@@ -46,4 +45,11 @@ export const forgotpasswordSchema = z.object({
     .trim()
     .email("Please provide a valid email address")
     .transform((value) => value.toLowerCase()),
+});
+
+export const resetPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(8, "Password must contain at least 8 characters")
+    .max(72, "Password is too long"),
 });

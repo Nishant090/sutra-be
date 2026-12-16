@@ -28,6 +28,20 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+
+    // Forgot password: we save a HASH of the emailed token (never the token)
+    passwordResetToken: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    passwordResetExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
     role: {
       type: String,
       enum: ["user", "admin"],

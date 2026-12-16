@@ -5,8 +5,9 @@ import {
   generateAccessToken,
   generateRefreshToken,
 } from "../utils/generateToken.js";
-import { sendVerificationMail } from "./mail.services.js";
+import { sendVerificationMail, sendPasswordResetMail } from "./mail.services.js";
 import { generateVerificationToken } from "../utils/generateVerificationToken.js";
+import { hashToken } from "../utils/hashToken.js";
 import { AppError } from "../utils/appError.js";
 
 //@POST /api/vi/auth/register
@@ -208,26 +209,68 @@ export const logout = async (refreshToken) => {
   );
 };
 
-// export const forgotpassword = async ({ email }) => {
+//@POST /api/v1/auth/forgot-password
+export const forgotPassword = async (email) => {
+  const user = await User.findOne({ email });
 
-//   const user = await User.findOne({ email });
+  // Do nothing for unknown or unverified emails. The controller replies the
+  // same way either way, so nobody can use this route to find out which
+  // emails have accounts.
+  if (!user || !user.isVerified) return;
 
-//   if (!user) {
-//     throw new AppError("User not found", 409);
-//   }
+  // 64 random characters. This is what we put in the email link.
+  const token = generateVerificationToken();
 
-//   const verificationToken = generateVerificationToken();
-//   const verificationTokenExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
- 
-//   try {
-//     await sendVerificationMail(user);
-//   } catch (error) {
-//     console.error("Could not send verification email:", error.message);
-//   }
+  // Only the HASH is saved. The link works for 1 hour.
+  user.passwordResetToken = hashToken(token);
+  user.passwordResetExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  await user.save();
 
-//   // Only send back what the frontend needs.
-//   // (Never return the whole user: it contains the password hash and token.)
-//   return {
-//     message:"Email sent sucessfully"
-//   };
-// };
+  try {
+    await sendPasswordResetMail(user, token);
+  } catch (error) {
+    // We do not tell the visitor: a different answer would reveal that
+    // this email has an account. The problem is in the server log.
+    console.error("Could not send password reset email:", error.message);
+  }
+};
+
+//@POST /api/v1/auth/reset-password/:token
+export const resetPassword = async (token, newPassword) => {
+  if (!token) {
+    throw new AppError("Token is required", 400);
+  }
+
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+  // ONE step: find the user whose link is valid AND change the password.
+  // Because it is a single database update, a link works only once.
+  const user = await User.findOneAndUpdate(
+    {
+      passwordResetToken: hashToken(token),
+      passwordResetExpiresAt: { $gt: new Date() },
+    },
+    {
+      $set: {
+        password: hashedPassword,
+        passwordResetToken: null,
+        passwordResetExpiresAt: null,
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!user) {
+    throw new AppError(
+      "This reset link is invalid or has expired. Please request a new one.",
+      400,
+    );
+  }
+
+  // Sign the account out everywhere. If someone else knew the old
+  // password, their session stops working when it is next refreshed.
+  await RefreshToken.updateMany(
+    { userId: user._id, revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+  );
+};

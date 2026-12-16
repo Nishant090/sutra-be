@@ -2,9 +2,11 @@ import * as authServices from "../services/user.services.js";
 import RefreshToken from "../models/refreshToken.model.js";
 import { AppError } from "../utils/appError.js";
 import {
+  forgotpasswordSchema,
   loginSchema,
   registerSchema,
   resendVerificationSchema,
+  resetPasswordSchema,
 } from "../schemas/auth.schemas.js";
 
 const getCookieOptions = () => ({
@@ -188,5 +190,48 @@ export const logout = async (req, res, next) => {
     res.clearCookie("refreshToken", cookieOptions);
 
     return next(error);
+  }
+};
+
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const result = forgotpasswordSchema.safeParse(req.body);
+
+    if (!result.success) {
+      return next(result.error);
+    }
+
+    await authServices.forgotPassword(result.data.email);
+
+    // Same reply whether or not the email has an account
+    res.status(200).json({
+      success: true,
+      message:
+        "If an account exists for this email, a password reset link has been sent.",
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { token } = req.params;
+
+    const result = resetPasswordSchema.safeParse(req.body);
+
+    if (!result.success) {
+      return next(result.error);
+    }
+
+    await authServices.resetPassword(token, result.data.password);
+
+    res.status(200).json({
+      success: true,
+      message: "Password reset successfully. You can log in now.",
+    });
+  } catch (err) {
+    next(err);
   }
 };
