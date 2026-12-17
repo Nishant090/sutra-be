@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 // Product Variant Schema
@@ -92,6 +91,18 @@ const productSchema = new mongoose.Schema(
             type: String,
             enum: ["active", "inactive"],
             default: "active",
+        },
+
+        // Kept up to date by the review service (see review.service.js).
+        // Saved here so product cards can show stars without counting reviews.
+        ratingAverage: {
+            type: Number,
+            default: 0,
+        },
+
+        ratingCount: {
+            type: Number,
+            default: 0,
         },
     },
     {

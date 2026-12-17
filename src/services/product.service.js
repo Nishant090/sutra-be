@@ -1,7 +1,7 @@
-
 import Product from "../models/product.model.js";
 import Category from "../models/category.model.js";
 import mongoose from "mongoose";
+import Review from "../models/review.model.js";
 import { AppError } from "../utils/appError.js";
 
 
@@ -241,6 +241,9 @@ export const deleteProduct = async (id) => {
     }
 
     await product.deleteOne();
+
+    // Its reviews have no product to belong to any more
+    await Review.deleteMany({ productId: id });
 
     return product;
 
