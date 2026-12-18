@@ -1,11 +1,11 @@
 import nodemailer from "nodemailer";
 import { env } from "./env.config.js";
 
-// Mailtrap sandbox: emails are caught inside Mailtrap and never delivered
-// to real inboxes. Good for testing.
+// Configurable SMTP transport for real mail delivery (Gmail, Brevo, Resend, SES, etc.)
 export const transport = nodemailer.createTransport({
-  host: "sandbox.smtp.mailtrap.io",
-  port: 2525,
+  host: env.smtpHost,
+  port: env.smtpPort,
+  secure: env.smtpSecure, // true for 465, false for 587 (STARTTLS)
   auth: {
     user: env.emailUser,
     pass: env.emailPass,

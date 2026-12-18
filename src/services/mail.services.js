@@ -5,6 +5,7 @@ import { forgotPasswordEmail } from "../templates/forgotpasswordEmail.js";
 
 // The frontend address. Change this when you deploy the site.
 const CLIENT_URL = env.clientUrl || "http://localhost:5173";
+const FROM_ADDRESS = env.smtpFrom || `"Sutra" <${env.emailUser || "no-reply@sutra.com"}>`;
 
 export const sendVerificationMail = async (user) => {
   // The link opens a page in the FRONTEND (see frontend/src/pages/auth/VerifyEmail.tsx)
@@ -12,7 +13,7 @@ export const sendVerificationMail = async (user) => {
 
   // "await" makes failures throw an error instead of being silently ignored
   const info = await transport.sendMail({
-    from: '"Sutra" <no-reply@sutra.com>', // Mailtrap accepts any sender
+    from: FROM_ADDRESS,
     to: user.email,
     subject: "Verify your email",
     html: await verificationEmail(user.name, verificationUrl),
@@ -27,7 +28,7 @@ export const sendPasswordResetMail = async (user, token) => {
   const resetUrl = `${CLIENT_URL}/reset-password/${token}`;
 
   const info = await transport.sendMail({
-    from: '"Sutra" <no-reply@sutra.com>',
+    from: FROM_ADDRESS,
     to: user.email,
     subject: "Reset your password",
     html: await forgotPasswordEmail(user.name, resetUrl),
