@@ -36,14 +36,9 @@ const shippingAddressSchema = z.object({
 export const createOrderSchema = z.object({
   shippingAddress: shippingAddressSchema,
 
-  paymentMethod: z.enum(["khalti", "paybridge", "cod"], {
-    message: "Payment method must be khalti, paybridge or cod",
+  paymentMethod: z.enum(["paybridge", "cod"], {
+    message: "Payment method must be paybridge or cod",
   }),
-});
-
-// Khalti sends the customer back with a "pidx". We verify it.
-export const verifyKhaltiSchema = z.object({
-  pidx: z.string().trim().min(1, "Payment ID is required").max(100),
 });
 
 // PayBridgeNP sends the customer back with a "session_id". We verify it.

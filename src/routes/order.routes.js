@@ -6,8 +6,6 @@ import {
     createOrder,
     getMyOrders,
     getMyOrderById,
-    startKhaltiPayment,
-    verifyKhaltiPayment,
     cancelMyOrder,
     startPaybridgePayment,
     verifyPaybridgePayment,
@@ -24,9 +22,6 @@ router.post("/", createOrder);
 // Get my orders
 router.get("/", getMyOrders);
 
-// Verify a Khalti payment (after the customer returns from Khalti)
-router.post("/khalti/verify", verifyKhaltiPayment);
-
 // Verify an online payment (after the customer returns from PayBridgeNP)
 router.post("/paybridge/verify", verifyPaybridgePayment);
 
@@ -35,9 +30,6 @@ router.get("/:orderId", getMyOrderById);
 
 // Start online payment (eSewa, Khalti, Fonepay) for one of my orders
 router.post("/:orderId/paybridge/initiate", startPaybridgePayment);
-
-// Start Khalti payment for one of my orders
-router.post("/:orderId/khalti/initiate", startKhaltiPayment);
 
 // Cancel one of my orders (only while it is still pending)
 router.post("/:orderId/cancel", cancelMyOrder);

@@ -5,10 +5,6 @@ import Order from "../models/order.model.js";
 import Product from "../models/product.model.js";
 import { AppError } from "../utils/appError.js";
 import {
-    initiateKhaltiPayment,
-    lookupKhaltiPayment,
-} from "./khalti.service.js";
-import {
     createCheckoutSession,
     expireCheckoutSession,
     getCheckoutSession,
@@ -279,103 +275,6 @@ const completePaidOrder = async (order, transactionId, provider = null) => {
 };
 
 
-// Ask Khalti about this order's payment and update the order to match.
-const syncKhaltiPayment = async (order) => {
-
-    // Already confirmed earlier
-    if (order.payment.status === "paid") {
-        return order;
-    }
-
-    const lookup = await lookupKhaltiPayment(order.payment.pidx);
-
-    // Only "Completed" means money was received
-    if (lookup.status === "Completed") {
-
-        // The paid amount must match the order total (in paisa)
-        if (Number(lookup.total_amount) !== Math.round(order.totalAmount * 100)) {
-            console.error("Khalti amount mismatch", {
-                orderId: order._id,
-                paid: lookup.total_amount,
-                expected: order.totalAmount * 100,
-            });
-
-            throw new AppError(
-                "Payment amount does not match this order. Please contact support.",
-                400
-            );
-        }
-
-        return await completePaidOrder(order, lookup.transaction_id, "khalti");
-    }
-
-    // Customer cancelled or the link expired: payment failed.
-    // The order stays open so they can try paying again.
-    if (lookup.status === "User canceled" || lookup.status === "Expired") {
-        await Order.updateOne(
-            { _id: order._id, "payment.status": { $ne: "paid" } },
-            { $set: { "payment.status": "failed" } }
-        );
-
-        return await Order.findById(order._id);
-    }
-
-    // "Pending", "Initiated" or anything else: do nothing yet.
-    return order;
-};
-
-
-// 4. Start (or restart) Khalti payment for one of my orders
-export const startKhaltiPayment = async (user, orderId) => {
-
-    const order = await Order.findOne({ _id: orderId, userId: user._id });
-
-    if (!order) {
-        throw new AppError("Order not found", 404);
-    }
-
-    if (order.payment.method !== "khalti") {
-        throw new AppError("This order is not a Khalti order", 400);
-    }
-
-    if (order.status !== "pending" || order.payment.status === "paid") {
-        throw new AppError("This order cannot be paid", 400);
-    }
-
-    // If an earlier payment link exists, check it first. The customer may
-    // have paid and closed the tab. Starting a new payment would hide that.
-    if (order.payment.pidx) {
-        const updated = await syncKhaltiPayment(order);
-
-        if (updated.payment.status === "paid") {
-            return { order: updated, paymentUrl: null };
-        }
-    }
-
-    const { pidx, paymentUrl } = await initiateKhaltiPayment({ order, user });
-
-    order.payment.pidx = pidx;
-    order.payment.status = "initiated";
-    await order.save();
-
-    return { order, paymentUrl };
-};
-
-
-// 5. Verify a Khalti payment after the customer returns to our site
-export const verifyKhaltiPayment = async (userId, pidx) => {
-
-    // Only the customer who owns the order can verify it
-    const order = await Order.findOne({ "payment.pidx": pidx, userId });
-
-    if (!order) {
-        throw new AppError("Order not found for this payment", 404);
-    }
-
-    return await syncKhaltiPayment(order);
-};
-
-
 // Cancel an order and give its stock back.
 // The first update only succeeds ONCE, so stock can never be restored twice.
 // Returns null if the order was not in one of the allowed statuses.
@@ -446,9 +345,9 @@ export const cancelMyOrder = async (userId, orderId) => {
     // Check first, so we never cancel an order that was just paid.
     if (
         order.payment.method !== "cod" &&
-        (order.payment.pidx || order.payment.sessionId)
+        order.payment.sessionId
     ) {
-        const updated = await syncOnlinePayment(order);
+        const updated = await syncPaybridgePayment(order);
 
         if (updated.payment.status === "paid") {
             throw new AppError(
@@ -532,17 +431,6 @@ const syncPaybridgePayment = async (order) => {
 };
 
 
-// Check any online payment (Khalti or PayBridgeNP)
-const syncOnlinePayment = async (order) => {
-
-    if (order.payment.method === "paybridge") {
-        return await syncPaybridgePayment(order);
-    }
-
-    return await syncKhaltiPayment(order);
-};
-
-
 // 7. Start (or restart) online payment for one of my orders
 export const startPaybridgePayment = async (user, orderId) => {
 
@@ -613,31 +501,4 @@ export const verifyPaybridgePayment = async (userId, sessionId) => {
     }
 
     return await syncPaybridgePayment(order);
-};
-
-
-// 9. PayBridgeNP told us something happened (signature already checked).
-// We do NOT trust the event's details. It only tells us which order to
-// re-check, and the real answer is fetched from PayBridgeNP again.
-export const handlePaybridgeWebhook = async (event) => {
-
-    const watched = ["payment.succeeded", "payment.failed", "payment.cancelled"];
-
-    if (!watched.includes(event?.type)) {
-        return;
-    }
-
-    const orderId = event.data?.metadata?.orderId;
-
-    if (!mongoose.isValidObjectId(orderId)) {
-        return;
-    }
-
-    const order = await Order.findById(orderId);
-
-    if (!order || order.payment.method !== "paybridge") {
-        return;
-    }
-
-    await syncPaybridgePayment(order);
 };

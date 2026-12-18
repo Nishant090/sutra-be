@@ -11,7 +11,6 @@ import reviewRoutes from "./review.routes.js";
 import adminReviewRoutes from "./adminReview.routes.js";
 import adminCustomerRoutes from "./adminCustomer.routes.js";
 import accountRoutes from "./account.routes.js";
-import webhookRoutes from "./webhook.routes.js";
 
 const router = Router();
 
@@ -28,6 +27,5 @@ router.use("/reviews", reviewRoutes);
 router.use("/admin/reviews", adminReviewRoutes);
 router.use("/admin/customers", adminCustomerRoutes);
 router.use("/account", accountRoutes);
-router.use("/webhooks", webhookRoutes);
 
 export default router;

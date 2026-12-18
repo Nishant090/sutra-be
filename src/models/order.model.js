@@ -82,7 +82,7 @@ const paymentSchema = new mongoose.Schema(
   {
     method: {
       type: String,
-      enum: ["khalti", "paybridge", "cod"],
+      enum: ["paybridge", "cod"],
       required: true,
     },
 
@@ -95,12 +95,6 @@ const paymentSchema = new mongoose.Schema(
       type: String,
       enum: ["pending", "initiated", "paid", "failed", "refunded"],
       default: "pending",
-    },
-
-    // Khalti only
-    pidx: {
-      type: String,
-      default: null,
     },
 
     // PayBridgeNP only: the checkout session we created for this order

@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-
 import { env } from "../config/env.config.js";
 import { AppError } from "../utils/appError.js";
 
@@ -140,52 +138,5 @@ export const expireCheckoutSession = async (
     await callPaybridge(
         "POST",
         `/checkout/${encodeURIComponent(sessionId)}/expire${query}`
-    );
-};
-
-
-// 5. Check that a webhook really came from PayBridgeNP.
-// The header looks like:  t=<unix seconds>,v1=<hmac hex>
-// and v1 = HMAC-SHA256(secret, "<t>.<raw body>")
-export const verifyWebhookSignature = (rawBody, signatureHeader) => {
-
-    if (!env.paybridgeWebhookSecret || !rawBody || !signatureHeader) {
-        return false;
-    }
-
-    const parts = {};
-
-    for (const piece of signatureHeader.split(",")) {
-        const index = piece.indexOf("=");
-
-        if (index > 0) {
-            parts[piece.slice(0, index).trim()] = piece.slice(index + 1).trim();
-        }
-    }
-
-    const timestamp = Number(parts.t);
-    const received = parts.v1;
-
-    if (!timestamp || !received) {
-        return false;
-    }
-
-    // Reject old deliveries (someone replaying a captured request)
-    if (Math.abs(Date.now() / 1000 - timestamp) > 300) {
-        return false;
-    }
-
-    const expected = crypto
-        .createHmac("sha256", env.paybridgeWebhookSecret)
-        .update(Buffer.concat([Buffer.from(`${timestamp}.`), rawBody]))
-        .digest("hex");
-
-    const expectedBuffer = Buffer.from(expected, "hex");
-    const receivedBuffer = Buffer.from(received, "hex");
-
-    // Compare in constant time so the answer can't be guessed by timing
-    return (
-        expectedBuffer.length === receivedBuffer.length &&
-        crypto.timingSafeEqual(expectedBuffer, receivedBuffer)
     );
 };
