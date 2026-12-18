@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-const shippingAddressSchema = z.object({
+// The rules for a delivery address. Shared by checkout (here) and by the
+// account centre's saved addresses (account.schema.js), so both always agree.
+export const addressFields = {
   fullName: z.string().trim().min(2, "Full name is required").max(100),
 
   // Nepali mobile number: 10 digits starting with 96, 97 or 98
@@ -23,7 +25,12 @@ const shippingAddressSchema = z.object({
 
   street: z.string().trim().min(1, "Street address is required").max(200),
 
-  landmark: z.string().trim().max(200).optional().default(""),
+  landmark: z.string().trim().max(200),
+};
+
+const shippingAddressSchema = z.object({
+  ...addressFields,
+  landmark: addressFields.landmark.optional().default(""),
 });
 
 export const createOrderSchema = z.object({

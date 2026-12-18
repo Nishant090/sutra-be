@@ -40,3 +40,17 @@ export const emailSendLimiter = createLimiter({
   skipSuccessfulRequests: false,
   message: "Too many requests. Please try again in an hour.",
 });
+
+// Change password (the customer is already logged in, so we count per ACCOUNT).
+// 5 wrong "current password" tries per 15 minutes stops someone with a stolen
+// session from guessing the real password.
+export const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => String(req.user?._id ?? ipKeyGenerator(req.ip)),
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: (req, res, next) =>
+    next(new AppError("Too many attempts. Please try again in 15 minutes.", 429)),
+});

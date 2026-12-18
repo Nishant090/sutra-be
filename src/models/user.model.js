@@ -1,5 +1,19 @@
 import mongoose from "mongoose";
 
+// A saved delivery address (see the account centre)
+const addressSchema = new mongoose.Schema({
+  label: { type: String, trim: true, maxlength: 30, default: "" }, // "Home", "Office"
+  fullName: { type: String, required: true, trim: true },
+  phone: { type: String, required: true, trim: true },
+  province: { type: String, required: true, trim: true },
+  district: { type: String, required: true, trim: true },
+  municipality: { type: String, required: true, trim: true },
+  ward: { type: String, required: true, trim: true },
+  street: { type: String, required: true, trim: true },
+  landmark: { type: String, trim: true, default: "" },
+  isDefault: { type: Boolean, default: false },
+});
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -51,6 +65,12 @@ const userSchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+
+    // At most 5 (see account.service.js)
+    addresses: {
+      type: [addressSchema],
+      default: [],
     },
   },
   { timestamps: true },
